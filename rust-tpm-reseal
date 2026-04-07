@@ -1,0 +1,30 @@
+#!/bin/bash
+
+source /etc/environment
+source /etc/profile
+
+set -o errexit -o nounset -o noglob -o pipefail
+
+export PATH="$(dirname "${0}"):${PATH}"
+
+source defer.sh
+source output.sh
+
+[[ "${EUID}" != 0 ]] && panic "This script requires root privilege!"
+
+tmp_dir=$(mktemp --directory --tmpdir)
+chmod 700 "${tmp_dir}"
+defer "rm --recursive '${tmp_dir}'"
+
+println "Running rust-tpm reseal..."
+if ! /opt/rust-tpm/rust-tpm reseal; then
+    println "Encryption key seems to be missing. Initialize a new encryption key."
+    dd bs="128" count="1" status="none" if="/dev/urandom" of="${tmp_dir}/enckey"
+    block_dev=$(cryptsetup status --batch-mode /dev/mapper/cryptroot | grep "^device:" | awk '{print $2}')
+    printf "%s" "default_passphrase" | cryptsetup luksAddkey --batch-mode --key-file="-" --new-keyfile="${tmp_dir}/enckey" "${block_dev}"
+    printf "%s" "default_passphrase" | cryptsetup --batch-mode --key-file="-" luksRemoveKey "${block_dev}"
+    /opt/rust-tpm/rust-tpm seal / "${tmp_dir}/enckey"
+    exit 0
+fi
+
+println "Reseal process completed successfully" 

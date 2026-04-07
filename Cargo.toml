@@ -1,0 +1,10 @@
+[package]
+name = "rust-tpm"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0.82"
+clap = { version = "4.5.35", features = ["derive"] }
+sha2 = "0.10.8"
+tss-esapi = "7.6.0"
